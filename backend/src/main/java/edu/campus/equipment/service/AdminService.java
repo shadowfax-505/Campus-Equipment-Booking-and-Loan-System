@@ -140,6 +140,16 @@ public class AdminService {
     }
 
     @Transactional
+    public void deleteCategory(User admin, Long id) {
+        Category c = categories.findById(id).orElseThrow(() -> ApiException.notFound("Category"));
+        if (equipment.existsByCategoryId(id)) {
+            throw ApiException.conflict("CATEGORY_IN_USE", "Cannot delete a category that still has equipment assigned to it");
+        }
+        categories.delete(c);
+        audit.record(admin, "CATEGORY_DELETED", "Category", id, c.getName());
+    }
+
+    @Transactional
     public Location saveLocation(User admin, Long id, String name, String department, String room) {
         Location l = id == null ? new Location() : locations.findById(id).orElseThrow(() -> ApiException.notFound("Location"));
         l.setName(name);
@@ -148,6 +158,16 @@ public class AdminService {
         l = locations.save(l);
         audit.record(admin, "LOCATION_SAVED", "Location", l.getId(), name);
         return l;
+    }
+
+    @Transactional
+    public void deleteLocation(User admin, Long id) {
+        Location l = locations.findById(id).orElseThrow(() -> ApiException.notFound("Location"));
+        if (equipment.existsByLocationId(id) || !users.findStaffForLocation(id).isEmpty()) {
+            throw ApiException.conflict("LOCATION_IN_USE", "Cannot delete a location that still has equipment or staff assigned to it");
+        }
+        locations.delete(l);
+        audit.record(admin, "LOCATION_DELETED", "Location", id, l.getName());
     }
 
     @Transactional
@@ -182,6 +202,19 @@ public class AdminService {
         p = policies.save(p);
         audit.record(admin, "POLICY_SAVED", "BorrowingPolicy", p.getId(), before + " -> " + describe(p));
         return p;
+    }
+
+    @Transactional
+    public void deletePolicy(User admin, Long id) {
+        BorrowingPolicy p = policies.findById(id).orElseThrow(() -> ApiException.notFound("Policy"));
+        if (p.isDefaultPolicy()) {
+            throw ApiException.conflict("DEFAULT_POLICY", "The default borrowing policy cannot be deleted");
+        }
+        if (equipment.existsByPolicyId(id)) {
+            throw ApiException.conflict("POLICY_IN_USE", "Cannot delete a policy that is still assigned to equipment");
+        }
+        policies.delete(p);
+        audit.record(admin, "POLICY_DELETED", "BorrowingPolicy", id, p.getName());
     }
 
     private static String describe(BorrowingPolicy p) {

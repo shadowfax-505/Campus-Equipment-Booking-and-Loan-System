@@ -118,6 +118,12 @@ public class AdminController {
         return CategoryView.of(admin.saveCategory(current.get(), id, r.name(), r.description()));
     }
 
+    @DeleteMapping("/categories/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteCategory(@PathVariable Long id) {
+        admin.deleteCategory(current.get(), id);
+    }
+
     @PostMapping("/locations")
     @ResponseStatus(HttpStatus.CREATED)
     public LocationView createLocation(@Valid @RequestBody Requests.LocationReq r) {
@@ -127,6 +133,12 @@ public class AdminController {
     @PutMapping("/locations/{id}")
     public LocationView updateLocation(@PathVariable Long id, @Valid @RequestBody Requests.LocationReq r) {
         return LocationView.of(admin.saveLocation(current.get(), id, r.name(), r.department(), r.room()));
+    }
+
+    @DeleteMapping("/locations/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteLocation(@PathVariable Long id) {
+        admin.deleteLocation(current.get(), id);
     }
 
     // ---- policies & scoring ----
@@ -145,6 +157,12 @@ public class AdminController {
     @PutMapping("/policies/{id}")
     public PolicyView updatePolicy(@PathVariable Long id, @RequestBody BorrowingPolicy p) {
         return PolicyView.of(admin.savePolicy(current.get(), id, p));
+    }
+
+    @DeleteMapping("/policies/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deletePolicy(@PathVariable Long id) {
+        admin.deletePolicy(current.get(), id);
     }
 
     @GetMapping("/credit-config")
