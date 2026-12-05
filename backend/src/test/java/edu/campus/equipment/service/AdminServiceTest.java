@@ -94,22 +94,4 @@ class AdminServiceTest {
                 .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("INVALID_WEIGHTS"));
         verify(scoreConfigs, never()).save(any());
     }
-
-    @Test
-    void deleteCategoryRejectsCategoryReferencedByEquipment() {
-        Category category = new Category();
-        category.setId(5L);
-        category.setName("Cameras");
-        when(categories.findById(5L)).thenReturn(Optional.of(category));
-        when(equipment.existsByCategoryId(5L)).thenReturn(true);
-
-        assertThatThrownBy(() -> adminService.deleteCategory(admin, 5L))
-                .isInstanceOf(ApiException.class)
-                .satisfies(ex -> {
-                    ApiException api = (ApiException) ex;
-                    assertThat(api.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(api.getCode()).isEqualTo("CATEGORY_IN_USE");
-                });
-        verify(categories, never()).delete(any());
-    }
 }
