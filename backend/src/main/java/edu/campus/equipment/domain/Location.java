@@ -25,6 +25,9 @@ public class Location {
     @Column(length = 60)
     private String room;
 
+    @OneToMany(mappedBy = "location", fetch = FetchType.LAZY)
+    private List<Equipment> equipment = new ArrayList<>();
+
     @Override public boolean equals(Object o) { return o instanceof Location l && id != null && id.equals(l.id); }
     @Override public int hashCode() { return Objects.hashCode(id); }
 }

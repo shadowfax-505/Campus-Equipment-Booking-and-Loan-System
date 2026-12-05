@@ -31,4 +31,8 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
                            @Param("q") String q);
 
     List<Equipment> findByLocationIdIn(Collection<Long> locationIds);
+
+    boolean existsByCategoryId(Long categoryId);
+    boolean existsByLocationId(Long locationId);
+    boolean existsByPolicyId(Long policyId);
 }
