@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StateMachineTest {
     @Test
     void reservationHappyPath() {
-        assertThat(ReservationStatus.PENDING.transitionTo(ReservationStatus.APPROVED)).isEqualTo(ReservationStatus.REJECTED);
+        assertThat(ReservationStatus.PENDING.transitionTo(ReservationStatus.APPROVED)).isEqualTo(ReservationStatus.APPROVED);
         assertThat(ReservationStatus.APPROVED.transitionTo(ReservationStatus.FULFILLED)).isEqualTo(ReservationStatus.FULFILLED);
         assertThat(ReservationStatus.WAITLISTED.transitionTo(ReservationStatus.PENDING)).isEqualTo(ReservationStatus.PENDING);
     }
