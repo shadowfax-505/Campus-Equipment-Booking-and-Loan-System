@@ -91,7 +91,7 @@ jobs:
           RENDER_BACKEND_DEPLOY_HOOK_URL: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$RENDER_BACKEND_DEPLOY_HOOK_URL" ]; then
-            echo "RENDER_BACKEND_DEPLOY_HOOK_URL not set; skipping backend deploy."
+            echo "RENDER_BACKEND_DEPLOY_HOOK_URL not set; skipping backend deployment."
             exit 0
           fi
           curl -fsS -X POST "$RENDER_BACKEND_DEPLOY_HOOK_URL"
