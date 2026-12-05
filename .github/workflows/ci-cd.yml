@@ -91,8 +91,8 @@ jobs:
           RENDER_BACKEND_DEPLOY_HOOK_URL: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$RENDER_BACKEND_DEPLOY_HOOK_URL" ]; then
-            echo "::error::RENDER_BACKEND_DEPLOY_HOOK_URL secret is not configured in GitHub repository settings."
-            exit 1
+            echo "RENDER_BACKEND_DEPLOY_HOOK_URL not set; skipping backend deployment."
+            exit 0
           fi
           curl -fsS -X POST "$RENDER_BACKEND_DEPLOY_HOOK_URL"
           echo "Triggered Render backend deployment."
