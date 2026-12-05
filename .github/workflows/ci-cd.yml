@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - develop
+      - britto
   pull_request:
     branches:
       - main
