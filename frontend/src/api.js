@@ -1,4 +1,5 @@
 // Thin fetch wrapper: attaches the access token, refreshes it once on 401, and turns API errors into exceptions.
+const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 const KEY = 'campus-equipment-session';
 
 export function loadSession() {
@@ -25,7 +26,7 @@ async function refresh() {
   const s = loadSession();
   if (!s?.refreshToken) throw new ApiError(401, { message: 'Not signed in' });
   if (!refreshing) {
-    refreshing = fetch('/api/auth/refresh', {
+    refreshing = fetch(`${BASE_URL}/api/auth/refresh`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: s.refreshToken }),
     }).then(async (r) => {
@@ -42,7 +43,7 @@ export async function api(path, { method = 'GET', body, retry = true } = {}) {
   const s = loadSession();
   const headers = { 'Content-Type': 'application/json' };
   if (s?.accessToken) headers.Authorization = `Bearer ${s.accessToken}`;
-  const res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${BASE_URL}/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (res.status === 401 && retry && s?.refreshToken && !path.startsWith('/auth/')) {
     try { await refresh(); } catch { saveSession(null); onLogout(); throw new ApiError(401, { message: 'Session expired' }); }
     return api(path, { method, body, retry: false });
