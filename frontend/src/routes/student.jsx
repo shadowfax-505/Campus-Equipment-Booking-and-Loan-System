@@ -1,14 +1,33 @@
-// Student portal: pages a student uses to find, book and borrow equipment.
-// App.jsx mounts these routes and Layout.jsx shows the nav entries for the matching role.
+import Bookings from '../pages/student/Bookings';
+import Browse from '../pages/student/Browse';
+import Credit from '../pages/student/Credit';
+import StudentDashboard from '../pages/student/Dashboard';
+import Disputes from '../pages/student/Disputes';
+import EquipmentDetail from '../pages/student/EquipmentDetail';
+import Fines from '../pages/student/Fines';
+import Loans from '../pages/student/Loans';
 
-/** Page shown at / for this role, or null to use the generic home page. */
-export const home = null;
+export const home = <StudentDashboard />;
 
-/** Routes every signed-in role can open. */
-export const shared = [];
+// The catalog is available to every signed-in role.
+export const shared = [
+  ['browse', <Browse />],
+  ['equipment/:id', <EquipmentDetail />],
+];
 
-/** Routes only this role can open: [path, element]. */
-export const routes = [];
+export const routes = [
+  ['bookings', <Bookings />],
+  ['loans', <Loans />],
+  ['fines', <Fines />],
+  ['credit', <Credit />],
+  ['disputes', <Disputes />],
+];
 
-/** Sidebar entries: [link, label]. */
-export const nav = [];
+export const nav = [
+  ['/browse', 'Browse equipment'],
+  ['/bookings', 'My bookings'],
+  ['/loans', 'My loans'],
+  ['/fines', 'Fines & payments'],
+  ['/credit', 'Credit score'],
+  ['/disputes', 'Disputes'],
+];

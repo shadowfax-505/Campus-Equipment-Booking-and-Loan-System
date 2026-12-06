@@ -1,0 +1,72 @@
+# Render Blueprint: deploy PostgreSQL + Spring Boot Backend + React Static Frontend
+# Connect this repo in Render Dashboard -> Blueprints -> New Blueprint Instance
+databases:
+  - name: campus-equipment-db
+    databaseName: campus_equipment
+    user: campus
+    plan: free
+
+services:
+  - type: web
+    name: campus-equipment-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /actuator/health
+    autoDeploy: false
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: campus-equipment-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: campus-equipment-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: campus-equipment-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: campus-equipment-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: campus-equipment-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      - key: CAMPUS_TIMEZONE
+        value: UTC
+      - key: SEED_DEMO_DATA
+        value: "false"
+      - key: MAIL_PROVIDER
+        value: log
+      - key: PAYMENT_PROVIDER
+        value: mock
+      - key: PAYMENT_CURRENCY
+        value: USD
+      - key: CORS_ORIGINS
+        sync: false # Set in Render Dashboard to your frontend URL, e.g. https://campus-equipment-frontend.onrender.com
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+  - type: web
+    name: campus-equipment-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: false
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false # Set in Render Dashboard to your backend URL, e.g. https://campus-equipment-backend.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

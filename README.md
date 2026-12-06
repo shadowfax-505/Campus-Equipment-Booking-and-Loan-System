@@ -24,6 +24,7 @@ This repository contains our answer to that problem: a web application through w
 12. [API overview](#12-api-overview)
 13. [Team and contributions](#13-team-and-contributions)
 14. [Limitations and future work](#14-limitations-and-future-work)
+15. [CI, deployment and monitoring](#15-ci-deployment-and-monitoring)
 
 ---
 
@@ -159,6 +160,69 @@ backend/src/main/java/edu/campus/equipment
 Controllers are deliberately thin. They validate input, resolve the current user and hand over to a service. All rules live in the service layer, which is what the integration tests exercise.
 
 On the frontend, each portal is a self-contained module in `frontend/src/routes/` that exports its own pages, routes and sidebar entries. `App.jsx` and `Layout.jsx` simply read those modules. This made it possible for three people to work on the frontend in parallel without editing the same files.
+
+### Level 1 Data Flow Diagram (DFD)
+
+Shows how data moves between external actors, core backend processes, and PostgreSQL data stores:
+
+```mermaid
+flowchart LR
+    %% External Entities
+    Student["Student"]
+    Staff["Lab Staff"]
+    Admin["Administrator"]
+    Gateway["Payment Gateway / Webhook"]
+    SMTP["Email Server (SMTP / Log)"]
+
+    %% Core Processes
+    P1(["1.0 Auth & Role Access (JWT + BCrypt)"])
+    P2(["2.0 Reservation & Credit-Ranked Allocation"])
+    P3(["3.0 Loan Issuance, Extensions & Returns"])
+    P4(["4.0 Fine Assessment & Payment Settlement"])
+    P5(["5.0 Credit Scoring, Notifications & Reports"])
+
+    %% Data Stores
+    D1[("D1: Users & Refresh Tokens")]
+    D2[("D2: Equipment, Categories, Locations & Policies")]
+    D3[("D3: Reservations & Loans")]
+    D4[("D4: Fines & Payments")]
+    D5[("D5: Credit Profiles, Notifications & Audit Logs")]
+
+    %% Flows
+    Student -->|"Register / Login / Refresh"| P1
+    Staff -->|"Login"| P1
+    Admin -->|"Login & User/Inventory CRUD"| P1
+    P1 <-->|"Verify / Store Credentials & Tokens"| D1
+    P1 -->|"JWT Access & Refresh Tokens"| Student
+    P1 -->|"JWT Access & Refresh Tokens"| Staff
+    P1 -->|"JWT Access & Refresh Tokens"| Admin
+
+    Admin -->|"Manage Inventory, Policies & Score Config"| D2
+    Student -->|"Browse Catalog & Submit Booking Request"| P2
+    D2 -->|"Availability & Policy Rules"| P2
+    D5 -->|"Student Credit Score"| P2
+    D4 -->|"Unpaid Fine Block Check"| P2
+    P2 <-->|"Create / Rank / Approve / Waitlist"| D3
+    Staff -->|"Approve / Reject / Override Queue"| P2
+
+    Staff -->|"Issue Item, Process Return & Condition Report"| P3
+    Student -->|"Request Extension"| P3
+    P3 <-->|"Update Loan State & Policy Snapshot"| D3
+    P3 -->|"Late Return / Damage Details"| P4
+    P3 -->|"StudentActivityEvent"| P5
+
+    Student -->|"Online Checkout / External Payment Proof"| P4
+    Gateway -->|"Signed Webhook Settlement"| P4
+    Staff -->|"Verify External Payment / Assess Charges"| P4
+    Admin -->|"Waive / Correct Fine & Resolve Disputes"| P4
+    P4 <-->|"Record Fines & Payment Allocations"| D4
+    P4 -->|"StudentActivityEvent"| P5
+
+    P5 <-->|"Recalculate Score, Queue Notifications & Audit"| D5
+    P5 -->|"Queued Emails"| SMTP
+    P5 -->|"In-App Alerts & Credit Breakdown"| Student
+    P5 -->|"Analytics Reports & Audit Trail"| Admin
+```
 
 ## 5. Data model
 
@@ -618,6 +682,76 @@ The complete, interactive reference is available in Swagger UI once the backend 
 
 Errors always come back in the same shape, `{timestamp, status, code, message, fields}`, so the frontend can show them consistently.
 
+Full interactive documentation is available at `/swagger-ui.html`. Every error returns a consistent shape from `GlobalExceptionHandler`: `{timestamp, status, code, message, fields}`.
+
+### 1. Authentication (`/api/auth`) — `AuthController`
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Register a new student account (BCrypt password hash) |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive JWT access + refresh tokens |
+| `POST` | `/api/auth/refresh` | Public | Rotate refresh token (reuse revokes all user sessions) |
+| `POST` | `/api/auth/logout` | Public | Revoke current refresh token |
+| `GET` | `/api/auth/me` | Authenticated | Return current signed-in user profile |
+
+### 2. Catalog (`/api`) — `CatalogController`
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/equipment` | Authenticated | Search/filter equipment catalog |
+| `GET` | `/api/equipment/{id}` | Authenticated | View equipment details |
+| `GET` | `/api/equipment/{id}/availability` | Authenticated | View booked/maintenance blocks (privacy-filtered for students) |
+| `GET` | `/api/categories` | Authenticated | List equipment categories |
+| `GET` | `/api/locations` | Authenticated | List campus labs/locations |
+
+### 3. Student Portal (`/api`) — `StudentController`
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `PATCH` | `/api/me` | Authenticated | Update own profile |
+| `POST` | `/api/me/password` | Authenticated | Change password (revokes active refresh tokens) |
+| `GET` | `/api/me/eligibility` | Authenticated | Check borrowing eligibility & blocking balance |
+| `POST` / `GET` | `/api/reservations`, `/api/reservations/{id}` | Authenticated | Create or inspect own reservations |
+| `POST` | `/api/reservations/{id}/cancel` | Authenticated | Cancel own reservation |
+| `GET` | `/api/reservations/{id}/allocation` | Authenticated | View own rank/outcome in competing allocation group |
+| `GET` | `/api/loans`, `/api/loans/{id}` | Authenticated | View own loans |
+| `POST` / `GET` | `/api/loans/{id}/extensions`, `/api/extensions` | Authenticated | Request or list loan extensions |
+| `GET` | `/api/fines` | Authenticated | View own fines and remaining balances |
+| `GET` / `POST` | `/api/payments`, `/api/payments/online`, `/api/payments/external` | Authenticated | View or submit online/external payments |
+| `GET` | `/api/credit` | Authenticated | View credit score breakdown & history |
+| `POST` / `GET` | `/api/disputes` | Authenticated | File or list own disputes |
+| `GET` / `POST` | `/api/notifications`, `/api/notifications/{id}/read`, `/api/notifications/read-all` | Authenticated | View or mark notifications read |
+| `GET` | `/api/dashboard/student` | Authenticated | Student dashboard summary |
+
+### 4. Staff Operations (`/api/staff`) — `StaffController`
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/staff/requests`, `/api/staff/reservations` | `STAFF`, `ADMIN` | View lab queue and reservations |
+| `POST` | `/api/staff/reservations/{id}/{approve\|reject\|cancel\|clear-flag\|issue}` | `STAFF`, `ADMIN` | Manage reservation approval, overrides, and item handover |
+| `GET` | `/api/staff/loans`, `/api/staff/loans/{id}` | `STAFF`, `ADMIN` | List/inspect lab loans |
+| `POST` | `/api/staff/loans/{id}/{return\|charges\|lost}` | `STAFF`, `ADMIN` | Process returns, assess damage/accessory charges, mark lost |
+| `GET` / `POST` | `/api/staff/extensions`, `/api/staff/extensions/{id}/{approve\|reject}` | `STAFF`, `ADMIN` | Review loan extension requests |
+| `GET` / `POST` | `/api/staff/payments/pending`, `/api/staff/payments/{id}/verify` | `STAFF`, `ADMIN` | Verify external payments (`VERIFY_PAYMENTS`) |
+| `GET` / `POST` | `/api/staff/maintenance`, `/api/staff/equipment/{id}/maintenance`, `/api/staff/maintenance/{id}/complete` | `STAFF`, `ADMIN` | Schedule and complete maintenance |
+| `GET` | `/api/staff/students/{id}`, `/api/staff/dashboard` | `STAFF`, `ADMIN` | Student summary and staff dashboard |
+
+### 5. Administration (`/api/admin`) — `AdminController`
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` / `POST` / `PUT` | `/api/admin/users`, `/api/admin/users/{id}` | `ADMIN` | Manage user accounts, roles, permissions, and lab assignments |
+| `GET` / `POST` | `/api/admin/users/{id}/credit`, `/api/admin/users/{id}/credit/adjust` | `ADMIN` | Inspect or manually adjust student credit scores |
+| `POST` / `PUT` | `/api/admin/equipment`, `/api/admin/equipment/{id}`, `/api/admin/equipment/{id}/status` | `ADMIN` | Create, update, or retire equipment |
+| `POST` / `PUT` / `DELETE` | `/api/admin/categories`, `/api/admin/categories/{id}` | `ADMIN` | Full CRUD on categories (409 if referenced) |
+| `POST` / `PUT` / `DELETE` | `/api/admin/locations`, `/api/admin/locations/{id}` | `ADMIN` | Full CRUD on locations (409 if referenced) |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/admin/policies`, `/api/admin/policies/{id}` | `ADMIN` | Full CRUD on borrowing policies (default/in-use protected) |
+| `GET` / `PUT` | `/api/admin/credit-config` | `ADMIN` | Read/update credit score weights and parameters |
+| `GET` / `POST` | `/api/admin/fines`, `/api/admin/fines/{id}/{waive\|correct}` | `ADMIN` | Manage, waive, or correct fines |
+| `GET` / `POST` | `/api/admin/disputes`, `/api/admin/disputes/{id}/{review\|resolve}` | `ADMIN` | Review and resolve student disputes |
+| `GET` | `/api/admin/reports/{name}` | `ADMIN` | Reports (`utilization`, `activity`, `most-requested`, `overdue`, `finances`, `incidents`, `maintenance`, `overrides`) |
+| `GET` | `/api/admin/audit` | `ADMIN` | Search immutable audit logs |
+
+### 6. Webhooks (`/api/payments/webhook`) — `PaymentWebhookController`
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/payments/webhook/{provider}` | `X-Webhook-Secret` header | Idempotent payment settlement callback |
+
 ## 13. Team and contributions
 
 This project was developed by a team of three as part of our software lab course. We split the work by area so that each member owned a clear part of the codebase, and every change reached `main` through a reviewed pull request.
@@ -639,3 +773,52 @@ There are several things we would like to improve with more time.
 - **Richer notifications.** Email is supported, but push or SMS reminders before a due time would probably reduce late returns further.
 - **Score fairness review.** The weights were chosen by discussion within the team. With real usage data it would be worth checking whether the score treats occasional and frequent borrowers equally.
 - **Frontend tests.** The backend is covered by automated tests, but the frontend is still checked by hand. Component tests and a few end-to-end browser tests would make changes safer.
+
+
+## 15. CI, deployment and monitoring
+
+- [Render frontend](https://campus-equipment-frontend.onrender.com)
+- [Render API documentation](https://campus-equipment-backend.onrender.com/swagger-ui.html)
+- [Vercel frontend](https://campus-equipment-frontend.vercel.app)
+
+[GitHub Actions](.github/workflows/ci-cd.yml) runs the backend tests, builds the frontend, and validates Docker Compose and both images. The ruleset requires a reviewed pull request and all three checks on both `main` and `develop`. On pushes to `main`, the deployment job calls each configured Render hook and skips services whose hook is unset.
+
+### Local monitoring
+
+1. **Spring Boot Actuator:** Configured in `backend/src/main/resources/application.yml` exposing `/actuator/health`, `/actuator/info`, `/actuator/metrics`, and `/actuator/prometheus` with `application=campus-equipment` tags.
+2. **Prometheus (`monitoring/prometheus/prometheus.yml`):** Scrapes `http://backend:8080/actuator/prometheus` every 15 seconds. Inspect live targets at `http://localhost:9090/targets`.
+3. **Grafana (`monitoring/grafana/provisioning/`):** Auto-provisions the Prometheus datasource and the **Campus Equipment Backend — Overview** dashboard at `http://localhost:3001` (`admin` / `admin`), tracking:
+   - Application uptime & HTTP requests/sec
+   - HTTP request rate grouped by status code (`2xx`/`4xx`/`5xx`)
+   - HTTP average and max response latency
+   - JVM heap memory used vs. max
+   - Process/system CPU usage and HikariCP active DB connections
+
+---
+
+### Deployment guides
+
+#### Primary deployment: Render (`render.yaml`)
+
+1. Push the repository to GitHub (with `main` and `develop` branches).
+2. In the **Render Dashboard**, click **New → Blueprint** and select your repository. Render reads [render.yaml](render.yaml) and provisions:
+   - `campus-equipment-db` (managed PostgreSQL database)
+   - `campus-equipment-backend` (Docker web service wired automatically to `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, generated `JWT_SECRET`, and `/actuator/health` health check)
+   - `campus-equipment-frontend` (Static site serving `frontend/dist` with SPA rewrite `/* → /index.html`)
+3. Set the two synced URL variables in Render once service URLs are assigned:
+   - On **backend**: `CORS_ORIGINS=https://<your-frontend>.onrender.com`
+   - On **frontend**: `VITE_API_BASE_URL=https://<your-backend>.onrender.com`
+4. To enable GitHub-triggered deployments, copy the **Deploy Hook URL** from Render Service Settings → Deploy Hook into GitHub Repository Settings → Secrets and variables → Actions as `RENDER_BACKEND_DEPLOY_HOOK_URL` (and `RENDER_FRONTEND_DEPLOY_HOOK_URL`).
+
+#### Secondary deployment: Vercel (`frontend/vercel.json`)
+
+The React/Vite frontend is also deployed on **Vercel** at https://campus-equipment-frontend.vercel.app using [frontend/vercel.json](frontend/vercel.json) (configured with `framework: vite`, `outputDirectory: dist`, and SPA fallback rewrite `/(.*) → /index.html`).
+
+1. Deploy from the `frontend/` directory with the Vercel CLI (or connect the GitHub repo in Vercel Dashboard with **Root Directory** = `frontend`):
+   ```bash
+   cd frontend
+   vercel login
+   vercel deploy --prod
+   ```
+2. Point the Vercel frontend to your deployed backend API by setting `VITE_API_BASE_URL` in **Vercel Project Settings → Environment Variables** (e.g. `https://<your-backend>.onrender.com`), then redeploy (`vercel deploy --prod`).
+3. Add `https://campus-equipment-frontend.vercel.app` to `CORS_ORIGINS` on your backend service so cross-origin API requests succeed.

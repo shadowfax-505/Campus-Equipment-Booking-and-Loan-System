@@ -2,7 +2,7 @@ spring:
   application:
     name: campus-equipment
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/campus_equipment}
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:campus_equipment}}
     username: ${DB_USERNAME:campus}
     password: ${DB_PASSWORD:campus}
   jpa:
@@ -30,10 +30,22 @@ server:
   forward-headers-strategy: framework
 
 management:
-  endpoints.web.exposure.include: health
-  endpoint.health.probes.enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: ${spring.application.name}
   # Email is optional (MAIL_PROVIDER=log by default), so an unreachable SMTP server must not mark the app as down.
-  health.mail.enabled: false
+  health:
+    mail:
+      enabled: false
 
 springdoc:
   swagger-ui:
